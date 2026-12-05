@@ -487,11 +487,11 @@ def main():
     require_layout()
     cities = read_feed(args.feed); coords = {c[0]: (c[5], c[6]) for c in json.load(open(args.cities, encoding="utf-8"))}
     now = datetime.datetime.strptime(args.now, "%Y-%m-%dT%H:%MZ") if args.now else datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None); D = now.date()
-    worlds = back.load_worlds(); bh = back.data_hash(worlds)
+    bh = back.data_hash()
     if args.selftest:
         im, what = edition(D + DAY, cities, coords)
         if im is None or im.size != (IMG_W, IMG_H): raise SystemExit("selftest failed: " + str(what))
-        bim, bwhat = back.back_block(D + DAY, jdn(D + DAY), worlds)
+        bim, bwhat = back.back_block(D + DAY, jdn(D + DAY))
         if bim.size != (back.BK_W, back.BK_H): raise SystemExit("selftest failed (back): " + bwhat)
         what += " | back: " + bwhat
         print("selftest ok:", (D + DAY).isoformat(), what, "| fonts:", sorted(set(os.path.basename(f.path) for f in __import__("draw")._fonts.values()))); return
@@ -502,13 +502,13 @@ def main():
     for X in targets:
         key = X.strftime("%Y%m%d"); st = state.get(key); last = final_now(X, now)             # the last refresh: from noon UTC on the day before
         redo_page = not (st and not args.force and (st.get("final") or not last))
-        redo_back = redo_page or args.force or not st or st.get("back") != bh                 # the back block: date only — redrawn when worlds.json or the tips change
+        redo_back = redo_page or args.force or not st or st.get("back") != bh                 # the back block: date only — redrawn when its texts or drawing change
         if not redo_page and not redo_back: continue
         im, what = None, (st or {}).get("what", "")
         if redo_page:
             im, what = edition(X, cities, coords)
             if im is None: print(key, "skipped:", what); continue
-        bim, bwhat = back.back_block(X, jdn(X), worlds)
+        bim, bwhat = back.back_block(X, jdn(X))
         made.append((key, jdn(X) % 7, last if redo_page else st.get("final"), what, q(im) if im is not None else None, q(bim), bwhat))
     for key, slot, last, what, out, bout, bwhat in made:
         if out is not None:
