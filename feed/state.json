@@ -1,0 +1,34 @@
+{
+ "20261205": {
+  "final": true,
+  "h": 1318,
+  "made": "2026-12-05",
+  "slot": 5,
+  "w": 1108,
+  "what": "world/rain | 花より団子, make10"
+ },
+ "20261206": {
+  "final": true,
+  "h": 1318,
+  "made": "2026-12-05",
+  "slot": 6,
+  "w": 1108,
+  "what": "city/osaka | 瓢箪から駒, seq"
+ },
+ "20261207": {
+  "final": false,
+  "h": 1318,
+  "made": "2026-12-05",
+  "slot": 0,
+  "w": 1108,
+  "what": "sekki/大雪 | 善は急げ, maze"
+ },
+ "20261208": {
+  "final": false,
+  "h": 1318,
+  "made": "2026-12-05",
+  "slot": 1,
+  "w": 1108,
+  "what": "city/hongkong | 腹八分目に医者いらず, make10"
+ }
+}

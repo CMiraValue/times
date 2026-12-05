@@ -1,0 +1,52 @@
+name: times-edition
+on:
+  schedule:
+    - cron: "47 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "feed/**"
+permissions:
+  contents: write
+concurrency:
+  group: times-edition
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Is there an edition to make?
+        id: plan
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then echo "need=$(python need.py feed)" >> "$GITHUB_OUTPUT"; else echo "need=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Fonts and libraries
+        if: steps.plan.outputs.need == 'yes'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk fonts-noto-cjk-extra libfribidi0 libharfbuzz0b
+          pip install -q pillow ephem
+      - name: Weather feed
+        if: steps.plan.outputs.need == 'yes'
+        run: curl -fsS --retry 3 -o weather.txt https://cmiravalue.github.io/cmiraitem/feed/weather.txt
+      - name: Self-test (manual runs and code pushes)
+        if: steps.plan.outputs.need == 'yes' && github.event_name != 'schedule'
+        run: python build_times.py --feed weather.txt --cities cities.json --out feed --selftest
+      - name: Build
+        if: steps.plan.outputs.need == 'yes'
+        run: python build_times.py --feed weather.txt --cities cities.json --out feed
+      - name: Publish
+        if: steps.plan.outputs.need == 'yes'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add feed
+          git diff --cached --quiet && exit 0
+          git commit -m "edition update"
+          git pull --rebase
+          git push
