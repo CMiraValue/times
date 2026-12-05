@@ -11,7 +11,7 @@ BK_W, BK_H = 1520, 1254
 HERE = os.path.dirname(os.path.abspath(__file__))
 NO_START = "、。，．・：；？！ー）］｝」』】〕〉》ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ…"
 WEEK = "月火水木金土日"
-VERSION = "horoscope+sky 4"                       # 描き方を変えたら上げる (まだ配っていない日の裏面が描き直される)
+VERSION = "horoscope+sky 5"                       # 描き方を変えたら上げる (まだ配っていない日の裏面が描き直される)
 
 
 def data_hash():
@@ -21,8 +21,12 @@ def data_hash():
 
 
 def stars(j, s):
-    """the front page's fortune: the same formula as MiraiTimesPress._Stars (1..5)"""
-    return 1 + (((j % 9973) * (s * 31 + 17)) % 10007) % 5
+    """the front page's fortune: the same formula as MiraiTimesPress._Stars (1..5) — changed on 2026-12-06 together with the kit (test6)"""
+    x = (j * 7 + s * 13) % 32749
+    x = (x * 1103 + 12345) % 32749
+    x = (x * 1103 + 6789 + s * 97) % 32749
+    x = (x * x) % 32749
+    return 1 + (x // 7) % 5
 
 
 def ranking(j):
