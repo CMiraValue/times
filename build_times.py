@@ -17,7 +17,7 @@ import sys, os, json, math, datetime, random, argparse
 from fractions import Fraction
 from itertools import permutations, product
 from PIL import Image
-import astro, content
+import astro, content, back
 from draw import (Page, WorldMap, icon, moon_disc, pattern, capacity, serif, sans, font, require_layout, ICON_OF, PAPER, INK, GREY, LIGHT, RED, BLUE)
 
 A_W, A_H, B_W, B_H, GAP = 928, 890, 1108, 420, 8
@@ -487,28 +487,45 @@ def main():
     require_layout()
     cities = read_feed(args.feed); coords = {c[0]: (c[5], c[6]) for c in json.load(open(args.cities, encoding="utf-8"))}
     now = datetime.datetime.strptime(args.now, "%Y-%m-%dT%H:%MZ") if args.now else datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None); D = now.date()
+    worlds = back.load_worlds(); bh = back.data_hash(worlds)
     if args.selftest:
         im, what = edition(D + DAY, cities, coords)
         if im is None or im.size != (IMG_W, IMG_H): raise SystemExit("selftest failed: " + str(what))
+        bim, bwhat = back.back_block(D + DAY, jdn(D + DAY), worlds)
+        if bim.size != (back.BK_W, back.BK_H): raise SystemExit("selftest failed (back): " + bwhat)
+        what += " | back: " + bwhat
         print("selftest ok:", (D + DAY).isoformat(), what, "| fonts:", sorted(set(os.path.basename(f.path) for f in __import__("draw")._fonts.values()))); return
     os.makedirs(args.out, exist_ok=True); sp = os.path.join(args.out, "state.json"); state = json.load(open(sp)) if os.path.exists(sp) else {}
     targets = [datetime.datetime.strptime(s, "%Y%m%d").date() for s in args.dates.split(",") if s] or [D + DAY * k for k in range(4)]
     made = []                                                                            # nothing is written until every edition is ready: a crash must not leave pictures and index out of step
+    q = lambda im: im if args.full_color else im.quantize(96, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     for X in targets:
         key = X.strftime("%Y%m%d"); st = state.get(key); last = final_now(X, now)             # the last refresh: from noon UTC on the day before
-        if st and not args.force and (st.get("final") or not last): continue
-        im, what = edition(X, cities, coords)
-        if im is None: print(key, "skipped:", what); continue
-        made.append((key, jdn(X) % 7, last, what, im if args.full_color else im.quantize(96, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)))
-    for key, slot, last, what, out in made:
-        path = os.path.join(args.out, "p%d.png" % slot); out.save(path + ".tmp", format="PNG", optimize=True); os.replace(path + ".tmp", path)
+        redo_page = not (st and not args.force and (st.get("final") or not last))
+        redo_back = redo_page or args.force or not st or st.get("back") != bh                 # the back block: date only — redrawn when worlds.json or the tips change
+        if not redo_page and not redo_back: continue
+        im, what = None, (st or {}).get("what", "")
+        if redo_page:
+            im, what = edition(X, cities, coords)
+            if im is None: print(key, "skipped:", what); continue
+        bim, bwhat = back.back_block(X, jdn(X), worlds)
+        made.append((key, jdn(X) % 7, last if redo_page else st.get("final"), what, q(im) if im is not None else None, q(bim), bwhat))
+    for key, slot, last, what, out, bout, bwhat in made:
+        if out is not None:
+            path = os.path.join(args.out, "p%d.png" % slot); out.save(path + ".tmp", format="PNG", optimize=True); os.replace(path + ".tmp", path)
+            print(key, "-> p%d.png" % slot, "(%d KB)" % (os.path.getsize(path) // 1024), what)
+        bpath = os.path.join(args.out, "b%d.png" % slot); bout.save(bpath + ".tmp", format="PNG", optimize=True); os.replace(bpath + ".tmp", bpath)
+        print(key, "-> b%d.png" % slot, "(%d KB)" % (os.path.getsize(bpath) // 1024), bwhat)
         for k in [k for k, v in state.items() if v["slot"] == slot and k != key]: del state[k]
-        state[key] = {"slot": slot, "made": D.isoformat(), "final": last, "w": IMG_W, "h": IMG_H, "what": what}
-        print(key, "-> p%d.png" % slot, "(%d KB)" % (os.path.getsize(path) // 1024), what)
+        old = state.get(key, {})
+        state[key] = {"slot": slot, "made": D.isoformat() if out is not None else old.get("made", D.isoformat()), "final": last, "w": IMG_W, "h": IMG_H, "what": what,
+                      "back": bh, "back_what": bwhat}
     for k in [k for k in state if k < (D - DAY * 2).strftime("%Y%m%d")]: del state[k]
     json.dump(state, open(sp, "w"), indent=1, sort_keys=True, ensure_ascii=False)
     # index.txt — format 1, never to change: header, then one line per edition: date|slot|width|height
-    lines = ["CMI-TIMES|1|%s|Mirai Times daily edition. Weather: MET Norway (CC BY 4.0). Map: Natural Earth." % now.strftime("%Y-%m-%dT%H:%MZ")] + ["%s|%d|%d|%d" % (k, v["slot"], v["w"], v["h"]) for k, v in sorted(state.items())]
+    # (added 2026-12-06, readers ignore extra fields: a 5th field "b" = b<slot>.png is the back-page block for this same date)
+    lines = ["CMI-TIMES|1|%s|Mirai Times daily edition. Weather: MET Norway (CC BY 4.0). Map: Natural Earth." % now.strftime("%Y-%m-%dT%H:%MZ")] + \
+            ["%s|%d|%d|%d%s" % (k, v["slot"], v["w"], v["h"], "|b" if v.get("back") else "") for k, v in sorted(state.items())]
     open(os.path.join(args.out, "index.txt"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
     print("index:", len(lines) - 1, "editions")
 
