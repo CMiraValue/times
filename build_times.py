@@ -497,11 +497,13 @@ def main():
         print("selftest ok:", (D + DAY).isoformat(), what, "| fonts:", sorted(set(os.path.basename(f.path) for f in __import__("draw")._fonts.values()))); return
     os.makedirs(args.out, exist_ok=True); sp = os.path.join(args.out, "state.json"); state = json.load(open(sp)) if os.path.exists(sp) else {}
     targets = [datetime.datetime.strptime(s, "%Y%m%d").date() for s in args.dates.split(",") if s] or [D + DAY * k for k in range(4)]
+    back_only = [datetime.datetime.strptime(k, "%Y%m%d").date() for k, v in sorted(state.items()) if v.get("back") != bh and k >= (D - DAY * 2).strftime("%Y%m%d")]
+    back_only = [X for X in back_only if X not in targets]; targets += back_only               # listed editions whose back block is out of date: only the back is redrawn
     made = []                                                                            # nothing is written until every edition is ready: a crash must not leave pictures and index out of step
     q = lambda im: im if args.full_color else im.quantize(96, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     for X in targets:
         key = X.strftime("%Y%m%d"); st = state.get(key); last = final_now(X, now)             # the last refresh: from noon UTC on the day before
-        redo_page = not (st and not args.force and (st.get("final") or not last))
+        redo_page = not (st and not args.force and (st.get("final") or not last)) and X not in back_only
         redo_back = redo_page or args.force or not st or st.get("back") != bh                 # the back block: date only — redrawn when its texts or drawing change
         if not redo_page and not redo_back: continue
         im, what = None, (st or {}).get("what", "")

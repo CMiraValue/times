@@ -1,17 +1,22 @@
 # -*- coding: utf-8 -*-
-"""Mirai Times daily edition — the back-page block (b<slot>.png, 1520 x 1254): today's horoscope ranking + tonight's sky over Tokyo.
-The horoscope uses the same stars as the front page's fortune box (the kit's MiraiTimesPress._Stars); the sky is computed with PyEphem (sky.py).
+"""Mirai Times daily edition — the back-page block (b<slot>.png, 1520 x 1978): the whole content of the newspaper's last page.
+  upper 708 px = 「きょうの星占い」: the twelve signs ranked by the front page's stars (the kit's MiraiTimesPress._Stars), a line and lucky items each.
+                 The kit lays its 「このワールドの催し」 table over this part when the world owner wrote events.
+  16 px of paper, then lower 1254 px = 「今夜の空」 over Tokyo at 8 pm (PyEphem, sky.py): the Moon, a star chart with the planets,
+                 the week's Moon, where each planet is, notes, the season's sky.
 Everything depends on the date only, so every world shows the same block."""
 import json, math, os, hashlib, random
 from PIL import Image, ImageDraw
 from draw import Page, serif, sans, moon_disc, PAPER, INK, GREY, LIGHT, RED, BLUE
-import content, sky
+import content, sky, astro
 
-BK_W, BK_H = 1520, 1254
+BK_W = 1520
+UP_H, GAP, LOW_H = 708, 16, 1254                  # 上の段・あいだ・下の段 (紙面の 52,112 から 1520 x 1978 — kit の backRectA は上の段だけ)
+BK_H = UP_H + GAP + LOW_H
 HERE = os.path.dirname(os.path.abspath(__file__))
 NO_START = "、。，．・：；？！ー）］｝」』】〕〉》ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ…"
 WEEK = "月火水木金土日"
-VERSION = "horoscope+sky 5"                       # 描き方を変えたら上げる (まだ配っていない日の裏面が描き直される)
+VERSION = "horoscope+sky 6 (whole page)"                       # 描き方を変えたら上げる (一覧にある日の裏面がすべて描き直される)
 
 
 def data_hash():
@@ -57,51 +62,6 @@ def kan(n):
     return d[n // 10] + "十" + (d[n % 10] if n % 10 else "")
 
 
-# ───────── kind pictures (drawn, no screenshots of anyone's world)
-def kind_icon(kind, S=240):
-    k = 4; im = Image.new("L", (S * k, S * k), 0); d = ImageDraw.Draw(im); c = S * k / 2; u = S * k / 240.0
-    def E(x0, y0, x1, y1, w=0, fill=255): d.ellipse((c + x0 * u, c + y0 * u, c + x1 * u, c + y1 * u), outline=255 if w else None, width=int(w * u) if w else 0, fill=fill if not w else None)
-    def R(x0, y0, x1, y1, r=8, w=0): d.rounded_rectangle((c + x0 * u, c + y0 * u, c + x1 * u, c + y1 * u), radius=int(r * u), outline=255 if w else None, width=int(w * u) if w else 0, fill=None if w else 255)
-    def P(pts): d.polygon([(c + x * u, c + y * u) for x, y in pts], fill=255)
-    def L(x0, y0, x1, y1, w=6): d.line((c + x0 * u, c + y0 * u, c + x1 * u, c + y1 * u), fill=255, width=int(w * u))
-    if kind == "はじめの一歩":                                           # two footprints
-        for ox, oy, a in ((-34, 18, -8), (30, -30, 8)):
-            E(ox - 20, oy - 28, ox + 20, oy + 30); E(ox - 14, oy + 34, ox + 14, oy + 56)
-            for t in range(4): E(ox - 22 + t * 12, oy - 46 - (t % 3) * 2, ox - 12 + t * 12, oy - 34 - (t % 3) * 2)
-    elif kind == "おしゃべり":                                            # two speech bubbles
-        R(-78, -66, 22, 4, 26); P([(-50, 0), (-62, 30), (-26, 2)])
-        R(-6, -14, 84, 50, 24); P([(56, 46), (70, 74), (36, 48)])
-        d.rounded_rectangle((c - 2 * u, c - 10 * u, c + 80 * u, c + 46 * u), radius=int(22 * u), fill=0)
-        for t in range(3): E(14 + t * 22, 10, 26 + t * 22, 22)
-        for t in range(3): E(-60 + t * 26, -38, -46 + t * 26, -24, fill=0)
-    elif kind == "アバター":                                              # hanger + person
-        E(-22, -86, 22, -42); R(-46, -36, 46, 60, 30)
-        L(-70, 70, 0, 40, 7); L(0, 40, 70, 70, 7); L(-70, 70, 70, 70, 7); d.arc((c - 12 * u, c + 14 * u, c + 12 * u, c + 40 * u), 180, 360, fill=255, width=int(6 * u))
-        for sx, sy in ((62, -62), (-66, -40)): P([(sx, sy - 16), (sx + 5, sy - 5), (sx + 16, sy), (sx + 5, sy + 5), (sx, sy + 16), (sx - 5, sy + 5), (sx - 16, sy), (sx - 5, sy - 5)])
-    elif kind == "景色":                                                 # mountains + sun
-        E(26, -76, 74, -28); P([(-96, 60), (-30, -36), (20, 28), (46, 0), (96, 60)])
-        P([(-30, -36), (-14, -12), (-24, -16), (-34, -6), (-44, -16)])
-    elif kind == "体験":                                                 # planet with a ring + stars
-        E(-44, -44, 44, 44); d.arc((c - 92 * u, c - 30 * u, c + 92 * u, c + 30 * u), 200, 340, fill=255, width=int(8 * u)); d.arc((c - 92 * u, c - 30 * u, c + 92 * u, c + 30 * u), 20, 160, fill=255, width=int(8 * u))
-        for sx, sy, r in ((-70, -66, 10), (74, -58, 7), (62, 70, 9)): P([(sx, sy - r * 2), (sx + r * 0.5, sy - r * 0.5), (sx + r * 2, sy), (sx + r * 0.5, sy + r * 0.5), (sx, sy + r * 2), (sx - r * 0.5, sy + r * 0.5), (sx - r * 2, sy), (sx - r * 0.5, sy - r * 0.5)])
-    elif kind == "まなび":                                               # open book
-        P([(-90, -40), (-6, -24), (-6, 66), (-90, 50)]); P([(6, -24), (90, -40), (90, 50), (6, 66)])
-        for t in range(4): L(-78, -18 + t * 18, -18, -6 + t * 18, 4); L(18, -6 + t * 18, 78, -18 + t * 18, 4)
-        d.line((c - 78 * u, c - 18 * u, c - 18 * u, c - 6 * u), fill=0, width=int(4 * u))
-    elif kind == "あそび":                                               # two dice
-        for ox, oy, n in ((-40, 14, 5), (42, -20, 3)):
-            R(ox - 38, oy - 38, ox + 38, oy + 38, 14)
-            dots = {5: ((-18, -18), (18, -18), (0, 0), (-18, 18), (18, 18)), 3: ((-18, -18), (0, 0), (18, 18))}[n]
-            for dx, dy in dots: d.ellipse((c + (ox + dx - 7) * u, c + (oy + dy - 7) * u, c + (ox + dx + 7) * u, c + (oy + dy + 7) * u), fill=0)
-    else:                                                                 # のんびり: crescent moon + stars
-        E(-70, -70, 50, 50); E(-36, -86, 84, 34, fill=0)
-        for sx, sy, r in ((58, -40, 9), (70, 40, 7), (20, 70, 6)): P([(sx, sy - r * 2), (sx + r * 0.5, sy - r * 0.5), (sx + r * 2, sy), (sx + r * 0.5, sy + r * 0.5), (sx, sy + r * 2), (sx - r * 0.5, sy + r * 0.5), (sx - r * 2, sy), (sx - r * 0.5, sy - r * 0.5)])
-    m = im.resize((S, S), Image.LANCZOS)
-    out = Image.new("RGB", (S, S), PAPER); out.paste(INK, (0, 0, S, S), m)
-    od = ImageDraw.Draw(out); od.ellipse((3, 3, S - 4, S - 4), outline=INK, width=4); od.ellipse((12, 12, S - 13, S - 13), outline=INK, width=1)
-    return out
-
-
 def chip(p, x, y, text, f, inverse=False, pad=12):
     w = f.getlength(text) + pad * 2; h = f.size + 14
     if inverse: p.box(x, y, x + w, y + h, 0, fill=INK, outline=INK); p.text((x + pad, y + h / 2), text, f, PAPER, "lm")
@@ -112,65 +72,18 @@ def chip(p, x, y, text, f, inverse=False, pad=12):
 def star_text(n): return "★" * n + "☆" * (5 - n)
 
 
-def items(parts, f, width, sep="　"):
-    """項目 (惑星ひとつ) を切らずに、入るだけ一行に並べる"""
-    out = []; cur = ""
-    for s in parts:
-        t = s if not cur else cur + sep + s
-        if cur and f.getlength(t) > width: out.append(cur); cur = s
-        else: cur = t
-    if cur: out.append(cur)
-    return out
+def hm(t): return "%d:%02d" % (t.hour, t.minute) if t else "―"
 
 
-def sky_chart(p, x0, y0, w, h, r):
-    """宵の空の見取り図: 東 (左) → 南 → 西 (右)、高さ 0〜75 度。惑星・月を先に、明るい星はあいた所にだけ名前を書く"""
-    p.box(x0, y0, x0 + w, y0 + h, 2)
-    def X(az): return x0 + 20 + (math.degrees(az) - 90.0) / 180.0 * (w - 40)
-    def Y(alt): return y0 + h - 34 - min(alt, 75.0) / 75.0 * (h - 60)
-    taken = []                                                                     # 書いた名前・印の四角 (重ならないように)
-    for a in (30, 60):
-        yy = Y(a)
-        for xx in range(int(x0 + 20), int(x0 + w - 20), 14): p.d.line((xx, yy, xx + 6, yy), fill=LIGHT, width=1)
-        p.text((x0 + 8, yy), "%d°" % a, sans("Regular", 14), GREY, "lm"); taken.append((x0 + 6, yy - 9, x0 + 36, yy + 9))
-    p.rule(x0 + 10, Y(0), x0 + w - 10, Y(0), 3)
-    for az, lab in ((90, "東"), (135, "南東"), (180, "南"), (225, "南西"), (270, "西")):
-        xx = X(math.radians(az)); p.rule(xx, Y(0), xx, Y(0) + 8, 2); p.text((xx, y0 + h - 14), lab, sans("Bold", 18), INK, "mm")
-    inside = lambda b: b[0] >= x0 + 4 and b[2] <= x0 + w - 4 and b[1] >= y0 + 4 and b[3] <= Y(0) - 2
-    free = lambda b: inside(b) and all(b[2] < t[0] or b[0] > t[2] or b[3] < t[1] or b[1] > t[3] for t in taken)
-    def label(xx, yy, rad, text, f, fill):
-        tw = f.getlength(text); th = f.size
-        for k in (0, 1, 2):                                                        # 印のすぐそば → 少し離れた所
-            g = k * 16
-            for bx, anchor, pos in (((xx - tw / 2, yy - rad - 4 - g - th, xx + tw / 2, yy - rad - 4 - g), "mb", (xx, yy - rad - 4 - g)),
-                                    ((xx + rad + 6 + g, yy - th / 2, xx + rad + 6 + g + tw, yy + th / 2), "lm", (xx + rad + 6 + g, yy)),
-                                    ((xx - rad - 6 - g - tw, yy - th / 2, xx - rad - 6 - g, yy + th / 2), "rm", (xx - rad - 6 - g, yy)),
-                                    ((xx - tw / 2, yy + rad + 4 + g, xx + tw / 2, yy + rad + 4 + g + th), "mt", (xx, yy + rad + 4 + g))):
-                if free(bx):
-                    p.text(pos, text, f, fill, anchor); taken.append(bx); return True
-        return False
-    marks = []
-    m = r["moon"]
-    if m["alt"] > 0 and math.radians(85) <= m["az"] <= math.radians(275):
-        xx, yy = X(m["az"]), Y(m["alt"]); p.paste(moon_disc(34, m["frac"]), xx - 17, yy - 17); marks.append((xx, yy, 18, "月", sans("Bold", 18), INK))
-    for name, dr, alt, mag, az in r["evening"]:
-        if not (math.radians(85) <= az <= math.radians(275)): continue
-        xx, yy = X(az), Y(alt); rad = max(4, min(12, 8 - mag * 1.4))
-        p.d.ellipse((xx - rad, yy - rad, xx + rad, yy + rad), fill=INK); marks.append((xx, yy, rad, name, sans("Bold", 20), INK))
-    for xx, yy, rad, *_ in marks: taken.append((xx - rad, yy - rad, xx + rad, yy + rad))
-    for xx, yy, rad, text, f, fill in marks: label(xx, yy, rad, text, f, fill)
-    for name, alt, az in sorted(r.get("stars", []), key=lambda s: -s[1]):
-        if not (math.radians(85) <= az <= math.radians(275)) or alt > 75: continue
-        xx, yy = X(az), Y(alt)
-        if not free((xx - 6, yy - 6, xx + 6, yy + 6)): continue
-        p.d.line((xx - 6, yy, xx + 6, yy), fill=GREY, width=2); p.d.line((xx, yy - 6, xx, yy + 6), fill=GREY, width=2); taken.append((xx - 6, yy - 6, xx + 6, yy + 6))
-        label(xx, yy, 6, name, sans("Medium", 15), GREY)
+def mag_text(m): return ("−%.1f等" % -m) if m < 0 else "%.1f等" % m
 
 
-def back_block(X, j):
-    """X = the edition's date, j = its Julian day number"""
-    p = Page(BK_W, BK_H); date = "%s月%s日（%s）" % (kan(X.month), kan(X.day), WEEK[X.weekday()])
-    # ══ きょうの星占い
+PHASE = ["新月", "上弦", "満月", "下弦"]
+
+
+# ═════════════════════════════════════════ 上の段: きょうの星占い (708)
+def horoscope(p, X, j):
+    date = "%s月%s日（%s）" % (kan(X.month), kan(X.day), WEEK[X.weekday()])
     p.box(0, 0, BK_W, 60, 0, fill=INK, outline=INK)
     p.text((24, 31), "きょうの星占い", sans("Black", 36), PAPER, "lm"); p.text((BK_W - 24, 31), date + "　十二星座ランキング", sans("Bold", 22), PAPER, "rm")
     rk = ranking(j); rank, s, st, msg, lucky = rk[0]
@@ -185,8 +98,7 @@ def back_block(X, j):
     xx = 196
     for kind in ("アバター", "ワールド", "アクション", "カラー"):
         xx = chip(p, xx, 230, "ラッキー%s　%s" % (kind, lucky[kind]), sans("Bold", 20)) + 12
-    # 2〜12 位
-    cw = (BK_W - 30) / 2; rows = rk[1:]; kinds = ["アバター", "ワールド", "アクション", "カラー"]
+    cw = (BK_W - 30) / 2; rows = rk[1:]; kinds = ["アバター", "ワールド", "アクション", "カラー"]     # 2〜12 位
     for i, (rank, s, st, msg, lucky) in enumerate(rows):
         col, row = (0, i) if i < 6 else (1, i - 6); x0 = col * (cw + 30); y0 = 302 + row * 62
         if row: p.rule(x0, y0, x0 + cw, y0, 1, LIGHT)
@@ -196,43 +108,203 @@ def back_block(X, j):
         p.text((sx, y0 + 19), star_text(st), sans("Bold", 18), RED, "lm")
         k = kinds[(j + s) % 4]; p.text((x0 + cw - 4, y0 + 19), "ラッキー%s：%s" % (k, lucky[k]), sans("Medium", 16), GREY, "rm")
         p.fit_text((x0 + 68, y0 + 46), msg, "Serif", "Medium", 21, cw - 76)
-    p.rule(0, 688, BK_W, 688, 3); p.rule(0, 694, BK_W, 694, 1)
-    # ══ 今夜の空
-    r = sky.tonight(X); y0 = 706
-    p.box(0, y0, BK_W, y0 + 56, 0, fill=INK, outline=INK)
+    p.rule(0, UP_H - 30, BK_W, UP_H - 30, 1, GREY)                               # 「このワールドの催し」の表と同じ下の線
+    p.text((BK_W, UP_H - 14), "星占いは楽しみのためのものです", sans("Regular", 17), GREY, "rm")
+    return rk
+
+
+# ═════════════════════════════════════════ 下の段: 今夜の空 (1254)
+AZ_HALF = 105.0                                     # 星図: 南から東・西へ 105 度 (東の少し北〜西の少し北)
+
+
+def dashed(p, a, b, fill, width=2, on=9, off=7):
+    (x0, y0), (x1, y1) = a, b; L = math.hypot(x1 - x0, y1 - y0); t = 0.0
+    while t < L:
+        t1 = min(L, t + on); p.d.line((x0 + (x1 - x0) * t / L, y0 + (y1 - y0) * t / L, x0 + (x1 - x0) * t1 / L, y0 + (y1 - y0) * t1 / L), fill=fill, width=width); t += on + off
+
+
+def sky_chart(p, x0, y0, w, h, r):
+    """午後 8 時の空 (東 → 南 → 西)。南の地平線を中心にした平射図法: 地平線は横一直線、頭の真上は上の一点、星座の形はゆがまない
+    (東・西の端の星座は少し大きく描かれる)。惑星・月を先に書き、明るい星・星座の名前はあいた所にだけ書く"""
+    p.box(x0, y0, x0 + w, y0 + h, 2)
+    def S(azd, alt):
+        a, e = math.radians(azd), math.radians(alt); f = -math.cos(e) * math.cos(a); q = 1.0 + f
+        return 2.0 * -math.cos(e) * math.sin(a) / q, 2.0 * math.sin(e) / q
+    k = (w - 40) / (2 * S(180 + AZ_HALF, 0)[0]); cx = x0 + w / 2; base = y0 + h - 42
+    def P(azd, alt):
+        sx, sy = S(azd, alt); return cx + sx * k, base - sy * k
+    def seen(azd, alt): return 0 < alt and abs(azd - 180.0) <= AZ_HALF
+    taken = []
+    # 枠 (見えている範囲)・高さの線・方角の線
+    edge = [P(180 - AZ_HALF, a) for a in range(0, 91)] + [P(180 + AZ_HALF, a) for a in range(90, -1, -1)]
+    p.d.line(edge, fill=GREY, width=2)
+    def dotted(pts):
+        for i in range(0, len(pts) - 1, 2): p.d.line(pts[i] + pts[i + 1], fill=LIGHT, width=1)
+    for a in (20, 40, 60):
+        dotted([P(180 - AZ_HALF + t * 0.5, a) for t in range(int(4 * AZ_HALF) + 1)])
+        xa, ya = P(180 - AZ_HALF, a); p.text((xa - 8, ya), "%d°" % a, sans("Regular", 15), GREY, "rm"); taken.append((xa - 44, ya - 10, xa - 4, ya + 10))
+    for azd in (90, 135, 225, 270): dotted([P(azd, a * 0.5) for a in range(0, 180)])
+    p.d.line((cx, base, cx, P(180, 90)[1]), fill=LIGHT, width=1)
+    zx, zy = P(180, 90); p.d.line((zx - 7, zy, zx + 7, zy), fill=GREY, width=2); p.d.line((zx, zy - 7, zx, zy + 7), fill=GREY, width=2)
+    p.text((zx, zy - 12), "頭の真上", sans("Medium", 15), GREY, "mb"); taken.append((zx - 36, zy - 30, zx + 36, zy - 10))
+    (hx0, _), (hx1, _) = P(180 - AZ_HALF, 0), P(180 + AZ_HALF, 0); p.rule(hx0, base, hx1, base, 3)
+    for azd, lab in ((90, "東"), (135, "南東"), (180, "南"), (225, "南西"), (270, "西")):
+        xx, _ = P(azd, 0); p.rule(xx, base, xx, base + 8, 2); p.text((xx, base + 24), lab, sans("Bold", 20), INK, "mm")
+    # 凡例 (左上のあいた所)
+    p.d.ellipse((x0 + 18, y0 + 18, x0 + 32, y0 + 32), fill=RED); p.text((x0 + 40, y0 + 25), "惑星", sans("Medium", 16), INK, "lm")
+    p.d.ellipse((x0 + 100, y0 + 20, x0 + 110, y0 + 30), fill=INK); p.text((x0 + 116, y0 + 25), "星（大きいほど明るい）", sans("Medium", 16), INK, "lm")
+    p.d.line((x0 + 18, y0 + 52, x0 + 50, y0 + 52), fill=GREY, width=2); p.text((x0 + 58, y0 + 52), "星座の線", sans("Medium", 16), INK, "lm")
+    taken.append((x0, y0, x0 + 300, y0 + 64))
+    lines = []                                                                     # 引いた星座の線 (名前はなるべく線にかけない)
+    inside = lambda b: b[0] >= x0 + 4 and b[2] <= x0 + w - 4 and b[1] >= y0 + 4 and b[3] <= base - 3
+    def crosses(b):
+        for (ax, ay), (bx_, by_) in lines:
+            n = max(2, int(math.hypot(bx_ - ax, by_ - ay) / 4))
+            for i in range(n + 1):
+                qx = ax + (bx_ - ax) * i / n; qy = ay + (by_ - ay) * i / n
+                if b[0] - 2 <= qx <= b[2] + 2 and b[1] - 2 <= qy <= b[3] + 2: return True
+        return False
+    free = lambda b, strict=False: inside(b) and all(b[2] < t[0] or b[0] > t[2] or b[3] < t[1] or b[1] > t[3] for t in taken) and not (strict and crosses(b))
+    def label(xx, yy, rad, text, f, fill, far=3):
+        tw = f.getlength(text); th = f.size
+        for strict in (True, False):
+            for g in range(0, far * 14, 14):                                      # 印のすぐそば → 少し離れた所
+                for bx, anchor, pos in (((xx + rad + 5 + g, yy - th / 2, xx + rad + 5 + g + tw, yy + th / 2), "lm", (xx + rad + 5 + g, yy)),
+                                        ((xx - tw / 2, yy - rad - 4 - g - th, xx + tw / 2, yy - rad - 4 - g), "mb", (xx, yy - rad - 4 - g)),
+                                        ((xx - rad - 5 - g - tw, yy - th / 2, xx - rad - 5 - g, yy + th / 2), "rm", (xx - rad - 5 - g, yy)),
+                                        ((xx - tw / 2, yy + rad + 4 + g, xx + tw / 2, yy + rad + 4 + g + th), "mt", (xx, yy + rad + 4 + g))):
+                    if free(bx, strict): p.text(pos, text, f, fill, anchor); taken.append(bx); return True
+        return False
+    ch = r["chart"]; pos = {}
+    for key, (ja, alt, az, mag) in ch.items():
+        if seen(math.degrees(az), alt): pos[key] = P(math.degrees(az), alt)
+    # 星座の線
+    for name, segs, dash, _ in sky.ASTERISMS:
+        for a, b in segs:
+            if a in pos and b in pos:
+                if dash: dashed(p, pos[a], pos[b], GREY)
+                else: p.d.line(pos[a] + pos[b], fill=GREY, width=2)
+                lines.append((pos[a], pos[b]))
+    # 星
+    for key, (xx, yy) in pos.items():
+        if key == sky.CLUSTER[0]:
+            for dx, dy in ((0, 0), (-6, -3), (-3, -8), (5, -5), (-9, 3), (4, 4)): p.d.ellipse((xx + dx - 2, yy + dy - 2, xx + dx + 2, yy + dy + 2), fill=INK)
+            taken.append((xx - 12, yy - 11, xx + 8, yy + 7)); continue
+        rad = max(2.0, min(8.0, 6.5 - 1.4 * ch[key][3]))
+        p.d.ellipse((xx - rad, yy - rad, xx + rad, yy + rad), fill=INK); taken.append((xx - rad, yy - rad, xx + rad, yy + rad))
+    marks = []
+    m = r["moon"]
+    if seen(math.degrees(m["az"]), m["alt"]):
+        xx, yy = P(math.degrees(m["az"]), m["alt"]); p.paste(moon_disc(38, m["frac"]), xx - 19, yy - 19)
+        taken.append((xx - 20, yy - 20, xx + 20, yy + 20)); marks.append((xx, yy, 20, "月", sans("Bold", 20), INK))
+    for name, dr, alt, mag, az in r["evening"]:
+        if not seen(math.degrees(az), alt): continue
+        xx, yy = P(math.degrees(az), alt); rad = 6 + (mag < -1) + (mag < -3)
+        p.d.ellipse((xx - rad, yy - rad, xx + rad, yy + rad), fill=RED); taken.append((xx - rad, yy - rad, xx + rad, yy + rad))
+        marks.append((xx, yy, rad, name, sans("Bold", 21), RED))
+    for xx, yy, rad, text, f, fill in marks: label(xx, yy, rad, text, f, fill, far=5)
+    for key in sorted(pos, key=lambda k: ch[k][3]):                                # 明るい星から
+        if ch[key][0]: label(pos[key][0], pos[key][1], max(2.0, min(8.0, 6.5 - 1.4 * ch[key][3])) if key != sky.CLUSTER[0] else 9, ch[key][0], sans("Medium", 17), INK)
+    for name, segs, dash, show in sky.ASTERISMS:
+        pts = [pos[s] for s in dict.fromkeys(s for seg in segs for s in seg) if s in pos]
+        if not show or len(pts) < 3: continue
+        f = sans("Bold", 18); tw = f.getlength(name); gx = sum(q[0] for q in pts) / len(pts); gy = sum(q[1] for q in pts) / len(pts)
+        xa, xb = min(q[0] for q in pts), max(q[0] for q in pts); ya, yb = min(q[1] for q in pts), max(q[1] for q in pts)
+        for bx, anchor, at in (((gx - tw / 2, yb + 10, gx + tw / 2, yb + 30), "mt", (gx, yb + 10)), ((gx - tw / 2, ya - 30, gx + tw / 2, ya - 10), "mb", (gx, ya - 10)),
+                               ((xb + 12, gy - 10, xb + 12 + tw, gy + 10), "lm", (xb + 12, gy)), ((xa - 12 - tw, gy - 10, xa - 12, gy + 10), "rm", (xa - 12, gy)),
+                               ((gx - tw / 2, gy - 10, gx + tw / 2, gy + 10), "mm", (gx, gy))):
+            if free(bx, True): p.text(at, name, f, GREY, anchor); taken.append(bx); break
+
+
+def moon_meter(p, x, y, phase):
+    """月明かり: ●の数 (0〜5) とことば"""
+    n = 0 if phase < 0.05 else 1 if phase < 0.25 else 2 if phase < 0.5 else 3 if phase < 0.75 else 4 if phase < 0.95 else 5
+    word = ["ほとんどなし", "少ない", "ほどほど", "明るい", "とても明るい", "いちばん明るい"][n]
+    p.text((x, y), "月明かり", sans("Bold", 20), INK, "lm"); xx = x + 92
+    for i in range(5):
+        p.d.ellipse((xx + i * 22, y - 8, xx + i * 22 + 16, y + 8), fill=INK if i < n else None, outline=INK, width=2)
+    p.text((xx + 5 * 22 + 6, y), word, sans("Medium", 19), INK, "lm")
+
+
+def tonight(p, X, y0):
+    W = BK_W; r = sky.tonight(X); m = r["moon"]; warn = []
+    p.box(0, y0, W, y0 + 56, 0, fill=INK, outline=INK)
     p.text((24, y0 + 29), "今夜の空", sans("Black", 36), PAPER, "lm")
-    p.text((BK_W - 24, y0 + 29), "東京・午後8時ごろ　日の入り %d:%02d" % (r["sunset"].hour, r["sunset"].minute), sans("Bold", 22), PAPER, "rm")
-    m = r["moon"]; top = y0 + 72
-    p.paste(moon_disc(170, m["frac"]), 95, top + 4)
-    p.text((180, top + 200), m["name"], sans("Black", 34), INK, "mm")
-    p.text((180, top + 244), "月齢 %.1f" % m["age"], sans("Bold", 26), INK, "mm")
-    def hm(t): return "%d:%02d" % (t.hour, t.minute) if t else "―"
-    p.text((180, top + 286), "月の出 %s　月の入 %s" % (hm(m["rise"]), hm(m["set"])), sans("Medium", 20), INK, "mm")
-    p.text((180, top + 318), "（月の出入りはきょうの時刻）", sans("Regular", 15), GREY, "mm")
-    sky_chart(p, 376, top, 680, 270, r)
-    yy = top + 288; fl = sans("Medium", 21)
-    p.text((376, yy + 12), "宵の空", sans("Black", 22), INK, "lm")
-    eve = ["%s（%s・%d度・%.1f等）" % (n, d_, round(a), mg) for n, d_, a, mg, _ in r["evening"]] or ["明るい惑星は見えません"]
-    for ln in items(eve, fl, 680 - 90)[:2]: p.text((466, yy), ln, fl, INK, "lt"); yy += 30
-    yy = max(yy, top + 288 + 34) + 6
-    p.text((376, yy + 12), "明け方", sans("Black", 22), INK, "lm")
-    dawn = ["%s（%s・%.1f等）" % (n, d_, mg) for n, d_, a, mg in r["dawn"]] or ["―"]
-    for ln in items(dawn, fl, 680 - 90)[:2]: p.text((466, yy), ln, fl, INK, "lt"); yy += 30
-    rx = 1080; ry = top
-    p.text((rx, ry + 14), "今夜の見どころ", sans("Black", 26), INK, "lm"); ry += 40; fn = serif("Medium", 22)
+    p.text((W - 24, y0 + 29), "東京・午後8時ごろ　日の入り %s　あすの日の出 %s" % (hm(r["sunset"]), hm(r["sunrise"])), sans("Bold", 22), PAPER, "rm")
+    top = y0 + 72; cx = 160
+    # ── 今夜の月
+    p.paste(moon_disc(210, m["frac"]), cx - 105, top + 6)
+    p.text((cx, top + 250), m["name"], sans("Black", 38), INK, "mm")
+    p.text((cx, top + 294), "月齢 %.1f" % m["age"], sans("Bold", 28), INK, "mm")
+    p.text((cx, top + 334), "月の出 %s　月の入 %s" % (hm(m["rise"]), hm(m["set"])), sans("Medium", 21), INK, "mm")
+    p.text((cx, top + 362), "（月の出入りはきょうの時刻）", sans("Regular", 15), GREY, "mm")
+    at8 = ("午後8時は%sの空・高さ%d度" % (m["dir"], round(m["alt"]))) if m["alt"] > 0 else "午後8時は地平線の下"
+    p.rule(cx - 150, top + 392, cx + 150, top + 392, 1, LIGHT)
+    p.text((cx, top + 420), at8, sans("Bold", 21), INK, "mm")
+    moon_meter(p, cx - 150, top + 466, m["phase"])
+    p.rule(cx - 150, top + 500, cx + 150, top + 500, 1, LIGHT)
+    sky_chart(p, 340, top, W - 340, 540, r)
+    # ── この一週間の月
+    t2 = top + 556; c0, c1 = 146, 1330; cw = (c1 - c0) / 7
+    p.box(0, t2, 130, t2 + 172, 0, fill=INK, outline=INK)
+    p.text((65, t2 + 64), "月の", sans("Black", 30), PAPER, "mm"); p.text((65, t2 + 108), "満ち欠け", sans("Black", 26), PAPER, "mm")
+    for i, (x, age, kind) in enumerate(r["week"]):
+        ccx = c0 + cw * i + cw / 2
+        if i: p.rule(c0 + cw * i, t2 + 6, c0 + cw * i, t2 + 166, 1, LIGHT)
+        p.text((ccx, t2 + 16), "きょう" if i == 0 else "%d日（%s）" % (x.day, WEEK[x.weekday()]), sans("Bold", 20), RED if i == 0 else INK, "mm")
+        p.paste(moon_disc(90, age / 29.530588), ccx - 45, t2 + 32)
+        p.text((ccx, t2 + 138), "月齢 %.1f" % age, sans("Medium", 18), INK, "mm")
+        if kind is not None: p.text((ccx, t2 + 162), PHASE[kind], sans("Bold", 18), RED, "mm")
+    bx = c1 + 16; p.box(bx, t2, W, t2 + 172, 2)
+    p.text((bx + 14, t2 + 22), "これからの月", sans("Black", 20), INK, "lm")
+    for i, (day, kind) in enumerate(r["phases"]):
+        yy = t2 + 58 + i * 30
+        p.text((bx + 14, yy), PHASE[kind], sans("Bold", 20), RED if kind in (0, 2) else INK, "lm")
+        p.text((W - 12, yy), "%d月%d日" % (day.month, day.day), sans("Medium", 20), INK, "rm")
+    # ── 惑星の見え方 (左)
+    t3 = t2 + 188; lw = 744
+    p.text((0, t3 + 16), "惑星の見え方", sans("Black", 26), INK, "lm")
+    p.text((lw, t3 + 18), "午後8時と、あすの明け方（日の出の50分前）", sans("Regular", 16), GREY, "rm")
+    yy = t3 + 40; rh = 72
+    for name, seen, head, detail, con, mag in r["planets"]:
+        p.rule(0, yy, lw, yy, 1, LIGHT)
+        dark = seen != "none"
+        p.box(0, yy + 10, 88, yy + rh - 10, 0 if dark else 2, fill=INK if dark else None, outline=INK)
+        p.text((44, yy + rh / 2), name, sans("Black", 28), PAPER if dark else INK, "mm")
+        p.text((106, yy + 23), head, sans("Bold", 23), INK if dark else GREY, "lm")
+        p.fit_text((106, yy + 52), detail, "Sans", "Medium", 19, lw - 106 - 150, INK if dark else GREY)
+        p.text((lw, yy + 23), con, sans("Medium", 19), GREY, "rm"); p.text((lw, yy + 52), mag_text(mag), sans("Medium", 19), GREY, "rm")
+        yy += rh
+    p.rule(0, yy, lw, yy, 1, LIGHT)
+    # ── 今夜の見どころ・この季節の星空 (右)
+    rx = lw + 28; ry = t3; sb = t3 + 270; fn = serif("Medium", 23)
+    p.text((rx, ry + 16), "今夜の見どころ", sans("Black", 26), INK, "lm"); ry += 44
     notes = r["notes"] or ["いつもの夜空を、ゆっくり見上げてみましょう。"]
-    for n in notes[:4]:
-        lines = wrap(n, fn, BK_W - rx - 30)
-        p.text((rx, ry + 2), "●", sans("Bold", 14), RED, "lt")
-        for ln in lines[:3]: p.text((rx + 22, ry), ln, fn, INK, "lt"); ry += 31
+    for n in notes:
+        lines = wrap(n, fn, W - rx - 26)
+        if ry + len(lines) * 32 > sb - 8: warn.append("note dropped: " + n); continue
+        p.text((rx, ry + 5), "●", sans("Bold", 14), RED, "lt")
+        for ln in lines: p.text((rx + 24, ry), ln, fn, INK, "lt"); ry += 32
         ry += 8
-    ry = max(ry + 4, top + 300)
-    p.box(rx, ry, BK_W, BK_H - 30, 0, fill=LIGHT, outline=LIGHT)
-    p.text((rx + 16, ry + 22), "この季節の星空", sans("Black", 22), INK, "lm"); yy = ry + 44
-    for ln in wrap(content.SKY_MONTH[X.month], serif("Medium", 21), BK_W - rx - 34)[:5]:
-        if yy > BK_H - 56: break
-        p.text((rx + 16, yy), ln, serif("Medium", 21), INK, "lt"); yy += 30
-    p.text((BK_W, BK_H - 12), "星占いは楽しみのためのものです。天体の位置と時刻は東京で計算しています。", sans("Regular", 16), GREY, "rm")
+    p.box(rx, sb, W, t3 + 400, 0, fill=LIGHT, outline=LIGHT)
+    p.text((rx + 16, sb + 22), "この季節の星空", sans("Black", 22), INK, "lm"); yy = sb + 44; fs = serif("Medium", 21)
+    sl = wrap(content.SKY_MONTH[X.month], fs, W - rx - 34)
+    if len(sl) > 2: warn.append("season text: %d lines" % len(sl))
+    for ln in sl[:2]: p.text((rx + 16, yy), ln, fs, INK, "lt"); yy += 30
+    i = astro.sekki_on(X); nd, ni = astro.next_sekki(X)
+    s = ("きょうは二十四節気の「%s」" % astro.SEKKI_NAMES[i]) if i is not None else "次の節気は %d月%d日の「%s」" % (nd.month, nd.day, astro.SEKKI_NAMES[ni])
+    p.text((W - 16, t3 + 400 - 20), s, sans("Bold", 19), INK, "rm")
+    p.text((W, y0 + LOW_H - 12), "天体の位置と時刻は東京で計算しています。", sans("Regular", 16), GREY, "rm")
+    return r, warn
+
+
+def back_block(X, j, warn=None):
+    """X = the edition's date, j = its Julian day number"""
+    p = Page(BK_W, BK_H)
+    rk = horoscope(p, X, j)
+    r, w = tonight(p, X, UP_H + GAP)
+    if warn is not None: warn.extend(w)
+    m = r["moon"]
     return p.im, "%s 1位 | %s 月齢%.1f | %s" % (content.SIGNS[rk[0][1]][0], m["name"], m["age"], ",".join(e[0] for e in r["evening"]) or "-")
 
 
@@ -240,4 +312,4 @@ if __name__ == "__main__":
     import datetime, sys
     from build_times import jdn
     d = datetime.date(2026, 12, 6) if len(sys.argv) < 2 else datetime.datetime.strptime(sys.argv[1], "%Y%m%d").date()
-    im, what = back_block(d, jdn(d)); im.save("/tmp/back_%s.png" % d.strftime("%Y%m%d")); print(what)
+    w = []; im, what = back_block(d, jdn(d), w); im.save("/tmp/back_%s.png" % d.strftime("%Y%m%d")); print(what, w)
