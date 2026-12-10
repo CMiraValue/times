@@ -32,12 +32,12 @@
  "20261211": {
   "back": "76784827339e",
   "back_what": "おひつじ座 1位 | 三日月 月齢2.4 | 土星",
-  "final": false,
+  "final": true,
   "h": 1318,
-  "made": "2026-12-08",
+  "made": "2026-12-10",
   "slot": 4,
   "w": 1108,
-  "what": "world/hotcold | 灯台下暗し, make10"
+  "what": "world/spread | 灯台下暗し, make10"
  },
  "20261212": {
   "back": "76784827339e",
