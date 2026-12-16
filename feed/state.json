@@ -32,12 +32,12 @@
  "20261217": {
   "back": "76784827339e",
   "back_what": "みずがめ座 1位 | 上弦の月 月齢8.4 | 土星",
-  "final": false,
+  "final": true,
   "h": 1318,
-  "made": "2026-12-14",
+  "made": "2026-12-16",
   "slot": 3,
   "w": 1108,
-  "what": "world/spread | 柳に風, make10"
+  "what": "world/hotcold | 柳に風, make10"
  },
  "20261218": {
   "back": "76784827339e",
