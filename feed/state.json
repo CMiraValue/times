@@ -32,9 +32,9 @@
  "20261219": {
   "back": "76784827339e",
   "back_what": "しし座 1位 | 宵月 月齢10.4 | 土星",
-  "final": false,
+  "final": true,
   "h": 1318,
-  "made": "2026-12-16",
+  "made": "2026-12-18",
   "slot": 5,
   "w": 1108,
   "what": "world/rain | 試行錯誤, maze"
