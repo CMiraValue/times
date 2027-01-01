@@ -4,6 +4,7 @@ The article picture that the C.MiraiItem **Mirai Times** newspaper gimmick (VRCh
 
 - `build_times.py` (+ `draw.py`, `astro.py`, `content.py`, `land.json`, `cities.json`) - draws the editions into `feed/`.
 - `back.py` + `sky.py` - the back-page block: today's horoscope ranking (the same stars as the front page's fortune box) and tonight's sky over Tokyo (Moon, star chart with constellation lines, planets, the week's Moon, meteor showers — computed with PyEphem). Texts are in `content.py`; when they or the drawing change (`back.VERSION`), the next run redraws the back blocks of every edition that is still listed.
+- `yearly.py` - the yearly supplement: nine stars, twelve branches, twelve signs (Jupiter and Saturn), lucky days, unlucky ages, dates of the year. Everything is worked out from the year number and the calendar, so every new year makes itself. `python yearly.py check` compares 2027 with published lists.
 - `.github/workflows/times.yml` - scheduled hourly; `need.py` decides whether this run has anything to make, so most runs finish in seconds.
 - Weather comes from the C.MiraiItem weather feed (`https://cmiravalue.github.io/cmiraitem/feed/weather.txt`).
 
@@ -23,6 +24,14 @@ YYYYMMDD|slot|width|height[|b]
 - `feed/b0.png` ... `feed/b6.png` - the back-page block (1520 x 1978, since 2026-12-06 test7; it was 1520 x 1254 before) of the same editions — the whole content of the newspaper's last page. It depends on the date only.
   - upper 708 px: 「きょうの星占い」 (twelve signs ranked by the front page's stars, a line and lucky items each). The world lays its own 「このワールドの催し」 table over this part when its owner wrote events.
   - 16 px of paper, then lower 1254 px: 「今夜の空」 (Tokyo, 8 pm: the Moon, a star chart with planets and constellation lines, the Moon for seven days and the next phases, where each planet is, notes, the season's sky, the next solar term).
+- `feed/year.txt` and `feed/y0a.png`, `y0b.png`, `y1a.png`, `y1b.png` - 「今年の運勢」, the yearly supplement (front and back, 1520 x 2040), read by the DX edition. Even years use slot 0, odd years slot 1. **Format 1 must not change**:
+
+```
+CMI-YEAR|1|<updated UTC>|<credit>
+year|slot|width|height|mark
+```
+
+  `mark` changes when the pages of that year are drawn again. The next year appears on 20 December (UTC).
 - **Do not rename this repository or move `feed/`** - the addresses are built into uploaded worlds.
 
 ## How editions are made

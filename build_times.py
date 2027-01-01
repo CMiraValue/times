@@ -17,7 +17,7 @@ import sys, os, json, math, datetime, random, argparse
 from fractions import Fraction
 from itertools import permutations, product
 from PIL import Image
-import astro, content, back
+import astro, content, back, yearly
 from draw import (Page, WorldMap, icon, moon_disc, pattern, capacity, serif, sans, font, require_layout, ICON_OF, PAPER, INK, GREY, LIGHT, RED, BLUE)
 
 A_W, A_H, B_W, B_H, GAP = 928, 890, 1108, 420, 8
@@ -494,6 +494,7 @@ def main():
         bim, bwhat = back.back_block(D + DAY, jdn(D + DAY))
         if bim.size != (back.BK_W, back.BK_H): raise SystemExit("selftest failed (back): " + bwhat)
         what += " | back: " + bwhat
+        if any(x.size != yearly.OUT for x in yearly.pages(D.year + 1)): raise SystemExit("selftest failed (year)")
         print("selftest ok:", (D + DAY).isoformat(), what, "| fonts:", sorted(set(os.path.basename(f.path) for f in __import__("draw")._fonts.values()))); return
     os.makedirs(args.out, exist_ok=True); sp = os.path.join(args.out, "state.json"); state = json.load(open(sp)) if os.path.exists(sp) else {}
     targets = [datetime.datetime.strptime(s, "%Y%m%d").date() for s in args.dates.split(",") if s] or [D + DAY * k for k in range(4)]
@@ -530,6 +531,7 @@ def main():
             ["%s|%d|%d|%d%s" % (k, v["slot"], v["w"], v["h"], "|b" if v.get("back") else "") for k, v in sorted(state.items())]
     open(os.path.join(args.out, "index.txt"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
     print("index:", len(lines) - 1, "editions")
+    yearly.update(args.out, now)
 
 
 if __name__ == "__main__":
