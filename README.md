@@ -32,6 +32,7 @@ year|slot|width|height|mark
 ```
 
   `mark` changes when the pages of that year are drawn again. The next year appears on 20 December (UTC).
+- `feed/sample/news.txt` and `feed/sample/ad.png` - an example of the text and the advertisement (1520 x 248) a world owner keeps for the DX edition. Nothing reads them by default; the guide points to them.
 - **Do not rename this repository or move `feed/`** - the addresses are built into uploaded worlds.
 
 ## How editions are made
